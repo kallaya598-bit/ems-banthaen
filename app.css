@@ -27,6 +27,8 @@ small,.mut{color:var(--mut);font-size:15px}
 #top .p{font-size:26px;font-weight:700;line-height:1;text-align:right}
 #top .p small{display:block;font-weight:400;font-size:13px;margin-top:2px}
 .meter{height:6px;background:#b9c51a}.meter i{display:block;height:100%;background:var(--hvink);transition:width .2s}
+#top .proto:not(.live){background:repeating-linear-gradient(-45deg,#14170f 0 14px,#33382a 14px 28px);font-weight:700}
+.pin{letter-spacing:.4em;font-size:24px!important;max-width:220px}.lock{padding-top:24px}
 .mode{display:grid;grid-template-columns:repeat(4,auto);gap:4px;padding-bottom:8px}
 .mode button{min-height:44px;border:2px solid var(--hvink);background:none;color:var(--hvink);border-radius:8px;font-weight:700;padding:0 4px;font-size:15px;white-space:nowrap}
 .mode b{margin-left:4px;font-size:13px;color:#9b1f04}.mode [aria-pressed=true] b{color:#ffb39c}

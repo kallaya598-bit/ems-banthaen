@@ -10,15 +10,16 @@ let sheetClose = null;
 // ---------- หน้าจอ ----------
 function go(v) { view = v; render(); scrollTo(0, 0); $('#main').focus({ preventScroll: true }); if (v.p === 'stat') loadRows(); }
 function render() {
+  if (VAULT.locked) return lockView();
   const c = view.p === 'case' && getCase(view.id); if (view.p === 'case' && !c) view = { p: 'home' };
   drawTop();
   $('#nav').innerHTML = c ? '' : [['home', 'list', 'เคส'], ['stat', 'stat', 'สถิติ'], ['set', 'set', 'ตั้งค่า']].map(([p, i, l]) => `<button data-go="${p}" ${view.p === p ? 'aria-current="page"' : ''}>${ic(i)}${l}</button>`).join('');
-  $('#main').innerHTML = c ? caseView(c) : ({ home: homeView, stat: statView, set: setView })[view.p]();
+  $('#main').innerHTML = c ? caseView(c) : ({ home: homeView, stat: statView, set: setView, setup: setupView })[view.p]();
 }
 function drawTop() {
   const c = view.p === 'case' && getCase(view.id), T = $('#top');
-  const proto = '<div class="proto">ต้นแบบ ใช้ข้อมูลสมมติเท่านั้น ห้ามใส่ข้อมูลคนไข้จริง</div>';
-  if (!c) { T.innerHTML = `${proto}<div class="wrap row"><div><h1>${{ home: 'บันทึก EMS บ้านแท่น', stat: 'สถิติย้อนหลัง', set: 'ตั้งค่า' }[view.p]}</h1></div></div>`; return; }
+  const proto = VAULT.on ? '<div class="proto live">โหมดใช้จริง</div>' : '<div class="proto">โหมดฝึก ใช้ข้อมูลสมมติเท่านั้น ห้ามใส่ข้อมูลคนไข้จริง</div>';
+  if (!c) { T.innerHTML = `${proto}<div class="wrap row"><div><h1>${{ home: 'บันทึก EMS บ้านแท่น', stat: 'สถิติย้อนหลัง', set: 'ตั้งค่า', setup: 'เริ่มใช้จริง' }[view.p]}</h1></div></div>`; return; }
   const sl = T.querySelector('.jump')?.scrollLeft || 0, n = pct(c.v), miss = missing(c.v), m = tab(), P = PARTS.filter(p => p[1] === m);
   const num = k => k ? `<b aria-label="ขาด ${k} ช่อง">${k}</b>` : '';
   T.innerHTML = `${proto}<div class="wrap"><div class="row"><button class="back" data-go="home" aria-label="กลับไปหน้าเคส">${ic('back')}</button><div><b>เคส ${c.id}</b><br><small>${c.v.t_alert ? 'รับแจ้ง ' + hm(c.v.t_alert) + ' น.' : 'ยังไม่ได้บันทึกเวลารับแจ้ง'}</small></div><div class="p num" style="flex:none">${n}%<small>ครบถ้วน</small></div></div>
@@ -31,8 +32,8 @@ function syncBar() {
   return `<div class="sync ${S.err ? 'bad' : ''}" id="sync"><p>${t}<br><small>${S.set.url ? 'Google Sheets' : 'คลาวด์จำลองในเครื่องนี้'}</small></p>${n && !off && !S.busy ? '<button class="btn" data-act="sync">ส่งเลย</button>' : ''}</div>`;
 }
 function caseRow(c) {
-  const p = S.pii[c.id] || {}, st = !c.sent ? 'ยังไม่ส่ง' : c.synced === c.rev ? 'ส่งแล้ว' : 'รอส่ง';
-  return `<button class="case" data-open="${c.id}"><b>${esc(p.name || show('s_call', c.v) || 'เคสใหม่')}</b><span class="p num">${pct(c.v)}%</span><small>${c.id} · ${show('type', c.v) || 'ยังไม่ระบุประเภท'} · ${thDate(c.v.t_alert || c.created)} ${hm(c.v.t_alert || c.created)}</small><small class="r">${st}</small></button>`;
+  const p = S.pii[c.id] || {}, st = !c.sent ? 'ยังไม่ส่ง' : c.synced === c.rev ? 'ส่งแล้ว' : 'รอส่ง', nm = p.name || p.hn ? (c.pdf ? ' · ยังมีชื่อหรือ HN' : ' · ยังไม่ทำ PDF') : '';
+  return `<button class="case" data-open="${c.id}"><b>${esc(p.name || show('s_call', c.v) || 'เคสใหม่')}</b><span class="p num">${pct(c.v)}%</span><small>${c.id} · ${show('type', c.v) || 'ยังไม่ระบุประเภท'} · ${thDate(c.v.t_alert || c.created)} ${hm(c.v.t_alert || c.created)}</small><small class="r">${st}${c.sent ? nm : ''}</small></button>`;
 }
 const listHTML = () => {
   const l = S.cases.filter(c => !q || [c.id, (S.pii[c.id] || {}).name, (S.pii[c.id] || {}).hn, c.v.s_call].join(' ').toLowerCase().includes(q.toLowerCase()));
@@ -40,7 +41,9 @@ const listHTML = () => {
   if (!l.length) return `<p class="mut">${q ? 'ไม่พบเคสที่ค้นหา' : 'ยังไม่มีเคสในเครื่องนี้ แตะ "เริ่มเคสใหม่" เพื่อบันทึกเวลารับแจ้ง'}</p>`;
   return (a.length ? `<h2>กำลังกรอก</h2><div>${a.map(caseRow).join('')}</div>` : '') + (b.length ? `<h2>ส่งแล้ว</h2><div>${b.map(caseRow).join('')}</div>` : '');
 };
-const homeView = () => `<div class="wrap gap"><button class="btn hv new" data-act="new">เริ่มเคสใหม่</button>${syncBar()}${S.cases.length > 4 || q ? `<input class="in" id="q" type="search" placeholder="ค้นหาชื่อ HN หรือเลขเคส" aria-label="ค้นหาเคส" value="${esc(q)}">` : ''}<div class="gap" id="list">${listHTML()}</div></div>`;
+const named = () => S.cases.filter(c => c.sent && ((S.pii[c.id] || {}).name || (S.pii[c.id] || {}).hn));
+const nameNote = () => (VAULT.bad ? `<p class="note">อ่านข้อมูลในเครื่องไม่ได้ ${VAULT.bad} รายการ แอปเก็บไว้โดยไม่ลบ แจ้งผู้ดูแลก่อนล้างข้อมูล</p>` : '') + (VAULT.on && named().length ? `<p class="note">ชื่อหรือ HN ของ ${named().length} เคสที่ส่งแล้วยังอยู่ในเครื่องนี้ เปิดเคส บันทึก PDF แล้วลบออก</p>` : '');
+const homeView = () => `<div class="wrap gap"><button class="btn hv new" data-act="new">เริ่มเคสใหม่</button>${syncBar()}${nameNote()}${S.cases.length > 4 || q ? `<input class="in" id="q" type="search" placeholder="ค้นหาชื่อ HN หรือเลขเคส" aria-label="ค้นหาเคส" value="${esc(q)}">` : ''}<div class="gap" id="list">${listHTML()}</div></div>`;
 
 // ---------- หน้ากรอกเคส ----------
 // ลำดับแท็บตามงานจริงและตามกระดาษจากบนลงล่าง: หัวฟอร์ม I-S-B > ตาราง ABCDE > ช่อง Re-evaluate > R ท้ายฟอร์ม
@@ -185,6 +188,12 @@ function send() {
   $('#sheet').onclick = $('#sheet').onkeydown = null;
   $('#yes').onclick = () => { closeSheet(); doit(); }; $('#fill').onclick = () => { closeSheet(); missSheet(); };
 }
+function dropName(id) { dropPii(id); savePii(); render(); toast('ลบชื่อและ HN แล้ว'); }
+function afterPdf(c) {
+  c.pdf = localISO(new Date()); saveCase(c); const p = S.pii[c.id] || {}; if (!p.name && !p.hn) return toast('ส่งออก PDF แล้ว');
+  sheet('ลบชื่อและ HN ออกจากเครื่องนี้?', '<p>เปิดไฟล์ PDF ดูก่อนว่าบันทึกไว้แล้วและข้อมูลครบ เพราะชื่อและ HN ไม่มีสำรองในชีต ลบแล้วกู้คืนไม่ได้</p><button class="btn main w" id="yes">ตรวจ PDF แล้ว ลบชื่อและ HN</button><button class="btn w" data-act="close">เก็บไว้ก่อน</button>');
+  $('#sheet').onclick = $('#sheet').onkeydown = null; $('#yes').onclick = () => { closeSheet(); dropName(c.id); };
+}
 async function pdfSheet() {
   const c = cur(), v = { ...c.v, ...(S.pii[c.id] || {}) }; let blob, url;
   sheet('PDF ตามฟอร์มเดิม', '<p id="pw">กำลังสร้างเอกสาร…</p>'); $('#sheet').onclick = $('#sheet').onkeydown = null;
@@ -193,7 +202,7 @@ async function pdfSheet() {
     if (!$('#pw')) return URL.revokeObjectURL(url);
     $('#pw').outerHTML = `${v.name && v.hn ? '' : '<p class="note">ยังไม่ได้ใส่ชื่อหรือ HN เติมได้ที่หัวข้อ I · Identify</p>'}${dl === null ? `<p class="note">${NODL}</p>` : '<button class="btn main w" id="sv">บันทึกหรือแชร์ PDF</button>'}<p class="mut">${v.name || v.hn ? 'ไฟล์นี้มีชื่อหรือ HN ส่งเฉพาะช่องทางที่ รพ. อนุญาต' : ''}${pages.length > 1 ? ' ข้อความยาวเกินช่อง ส่วนเต็มอยู่หน้า 2' : ''}</p><img class="prev" alt="ตัวอย่างหน้าเอกสาร" src="${url}">`;
     sheetClose = () => URL.revokeObjectURL(url);
-    if ($('#sv')) $('#sv').onclick = async () => { try { if (await saveFile(blob, `EMS-${c.id}.pdf`)) toast('ส่งออก PDF แล้ว'); } catch (e) { toast(ART ? e.message : 'ส่งออกไม่สำเร็จ ลองอีกครั้ง'); } };
+    if ($('#sv')) $('#sv').onclick = async () => { try { if (await saveFile(blob, `EMS-${c.id}.pdf`)) afterPdf(c); } catch (e) { toast(ART ? e.message : 'ส่งออกไม่สำเร็จ ลองอีกครั้ง'); } };
   } catch (e) { console.error(e); if ($('#pw')) $('#pw').textContent = 'สร้าง PDF ไม่สำเร็จ ปิดแล้วลองใหม่อีกครั้ง'; }
 }
 
@@ -201,7 +210,7 @@ async function pdfSheet() {
 const med = a => { a = a.filter(x => x != null && x >= 0).sort((x, y) => x - y); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null, r1 = x => x == null ? '–' : String(Math.round(x * 10) / 10);
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-async function loadRows() { rowsErr = ''; try { rows = await pull(); } catch (e) { rowsErr = why(e); rows = LS.get('cache', []); } if (view.p === 'stat') render(); }
+async function loadRows() { if (VAULT.locked) return; rowsErr = ''; try { rows = await pull(); } catch (e) { rowsErr = why(e); rows = LS.get('cache', []); } if (view.p === 'stat' && !VAULT.locked) render(); }
 const rowDate = r => r.t_alert || r.updated || '';
 function picked() {
   const lim = dash.days ? localISO(new Date(Date.now() - dash.days * 864e5)) : '';
@@ -234,29 +243,96 @@ async function xlsx() {
 }
 
 // ---------- ตั้งค่า ----------
-const sheetsForm = () => `<h2>Google Sheets</h2><div class="f"><label for="url">ลิงก์ Apps Script</label><input id="url" type="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off" value="${esc(S.set.url)}"></div><div class="f"><label for="tok">รหัสของทีม</label><input id="tok" type="password" autocomplete="off" value="${esc(S.set.token)}"></div><p class="err" id="ue" role="alert" hidden></p><button class="btn" data-act="saveurl">บันทึกและทดสอบ</button><small>เว้นลิงก์ว่างไว้เพื่อใช้คลาวด์จำลอง ชื่อผู้ป่วย HN และชื่อผู้บันทึกจะไม่ถูกส่งไปที่นี่</small>`;
-const setView = () => `<div class="wrap gap">${syncBar()}
+const linkForm = () => `<div class="f"><label for="url">ลิงก์ Apps Script</label><input id="url" type="url" placeholder="https://script.google.com/.../exec" autocomplete="off" value="${esc(S.set.url)}"></div><div class="f"><label for="tok">รหัสของทีม</label><input id="tok" type="password" autocomplete="off" autocapitalize="off" value="${esc(S.set.token)}"></div>`;
+const pinBox = (id, l, h = '') => `<div class="f"><label for="${id}">${l}</label><input id="${id}" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">${h ? `<small>${h}</small>` : ''}</div>`;
+const HOWPCT = `<details><summary>คะแนนความครบถ้วนคิดอย่างไร</summary><p>จำนวนช่องที่กรอกแล้ว หารด้วยช่องที่ต้องกรอกของเคสนั้น เช่น ถ้าเลือก O2 delivery ช่องชนิดและอัตราจะนับเพิ่ม ไม่นับชื่อ HN ผู้บันทึก Trachea, Subcutaneous emphysema, EKG, DTX และยาที่ให้ รายการนี้เป็นข้อเสนอ ให้ทีมพยาบาลปรับได้</p></details>`;
+const baseForm = () => `<h2>เทียบก่อนและหลัง</h2><div class="f"><label for="base">ความครบถ้วนเฉลี่ยของใบกระดาษเดิม (%)</label><input id="base" inputmode="decimal" value="${esc(S.set.baseline)}"><small>นับจากใบ EMS เก่าด้วยรายการช่องชุดเดียวกับแอป แล้วใส่ค่าเฉลี่ยที่นี่</small></div>`;
+const goLive = () => ART ? '<h2>ใช้จริง</h2><p>หน้านี้ใช้ฝึกเท่านั้น เคสอยู่ในเครื่องของแต่ละคนและไม่ข้ามเครื่อง</p>'
+  : !VAULT.able() ? '<h2>ใช้จริง</h2><p>เปิดโหมดใช้จริงได้จากลิงก์ https เท่านั้น</p>'
+  : VAULT.exists() ? '<h2>ใช้จริง</h2><p>เครื่องนี้ตั้งค่าโหมดใช้จริงไว้แล้ว</p><button class="btn main" data-act="toreal">กลับไปโหมดใช้จริง</button>'
+  : '<h2>ใช้จริง</h2><p>ตั้งรหัสล็อกและเชื่อม Google Sheets ก่อน โหมดใช้จริงจะเริ่มโดยไม่มีเคสสมมติปน</p><button class="btn main" data-go="setup">ตั้งค่าเพื่อเริ่มใช้จริง</button>';
+const setView = () => VAULT.on ? `<div class="wrap gap">${syncBar()}
+  <h2>Google Sheets</h2>${linkForm()}<p class="err" id="ue" role="alert" hidden></p><button class="btn" data-act="saveurl">บันทึกและทดสอบ</button><small>การทดสอบส่งเคสสมมติเข้าแท็บ test ไม่ปนกับเคสจริง ชื่อผู้ป่วย HN และชื่อผู้บันทึกจะไม่ถูกส่งไปที่ชีต</small>
+  <h2>รหัสล็อก</h2><p>แอปล็อกเองเมื่อไม่ได้ใช้ 5 นาที</p><div class="line"><button class="btn" data-act="lock">ล็อกตอนนี้</button><button class="btn" data-act="newpin">เปลี่ยนรหัสล็อก</button></div>
+  ${baseForm()}
+  <h2>ข้อมูลในเครื่องนี้</h2><button class="btn" data-act="wipeall">ลบชื่อและ HN ของทุกเคส</button><button class="btn" data-act="todemo">ไปโหมดฝึก</button><button class="btn red" data-act="wipereal">ล้างข้อมูลใช้จริงออกจากเครื่องนี้</button>
+  ${HOWPCT}</div>` : `<div class="wrap gap">${goLive()}${syncBar()}
   <h2>ทดลองเน็ตหลุด</h2><label class="sw"><span>จำลองว่าไม่มีเน็ต<br><small>ส่งเคสตอนเปิดไว้ เคสจะรอในเครื่อง แล้วส่งเองเมื่อปิด</small></span><input type="checkbox" id="off" ${S.set.offline ? 'checked' : ''}></label>
-  <h2>เทียบก่อนและหลัง</h2><div class="f"><label for="base">ความครบถ้วนเฉลี่ยของใบกระดาษเดิม (%)</label><input id="base" inputmode="decimal" value="${esc(S.set.baseline)}"><small>นับจากใบ EMS เก่าด้วยรายการช่องชุดเดียวกับแอป แล้วใส่ค่าเฉลี่ยที่นี่</small></div>
-  ${ART ? '<h2>Google Sheets</h2><p>หน้าทดลองนี้ส่งเคสเข้าคลาวด์จำลองในเครื่องของแต่ละคน ข้อมูลไม่ข้ามเครื่อง การเชื่อม Google Sheets และการใช้ตอนไม่มีเน็ตทำได้ในตัวแอปที่ติดตั้งเองเท่านั้น</p>' : sheetsForm()}
+  ${baseForm()}
   <h2>ข้อมูลในเครื่องนี้</h2><button class="btn" data-act="wipeall">ลบชื่อและ HN ของทุกเคส</button><button class="btn red" data-act="reset">ล้างทุกอย่างแล้วเริ่มด้วยข้อมูลสมมติ</button>
-  <details><summary>คะแนนความครบถ้วนคิดอย่างไร</summary><p>จำนวนช่องที่กรอกแล้ว หารด้วยช่องที่ต้องกรอกของเคสนั้น เช่น ถ้าเลือก O2 delivery ช่องชนิดและอัตราจะนับเพิ่ม ไม่นับชื่อ HN ผู้บันทึก Trachea, Subcutaneous emphysema, EKG, DTX และยาที่ให้ รายการนี้เป็นข้อเสนอ ให้ทีมพยาบาลปรับได้</p></details></div>`;
+  ${HOWPCT}</div>`;
+const setupView = () => `<div class="wrap gap"><h2>1. ตั้งรหัสล็อก</h2>${pinBox('p1', 'รหัสล็อก 6 หลัก', 'ใช้เปิดแอปในเครื่องนี้ ถ้าลืมจะเปิดข้อมูลในเครื่องไม่ได้ และไม่มีใครกู้ให้ได้')}${pinBox('p2', 'ใส่รหัสล็อกอีกครั้ง')}
+  <h2>2. เชื่อม Google Sheets</h2>${linkForm()}<small>ขอทั้งสองอย่างจากผู้ดูแลชีตของ รพ.</small>
+  <h2>3. ยืนยัน</h2><label class="sw"><span>รพ. อนุญาตให้ใช้มือถือเครื่องนี้และชีตนี้กับข้อมูลคนไข้แล้ว</span><input type="checkbox" id="okh"></label>
+  <p class="err" id="ue" role="alert"></p><button class="btn main" id="fin" data-act="finish">ทดสอบชีตและเปิดโหมดใช้จริง</button><button class="btn" data-go="set">ยกเลิก</button></div>`;
+const okUrl = u => /^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*$/.test(u);
+const BADURL = 'ลิงก์ต้องขึ้นต้นด้วย https://script.google.com/ และลงท้ายด้วย /exec';
+async function finish() {
+  const e = $('#ue'), b = $('#fin'), p = $('#p1').value, to = { url: $('#url').value.trim(), token: $('#tok').value.trim() };
+  const bad = weakPin(p) || (p !== $('#p2').value ? 'รหัสล็อกสองช่องไม่ตรงกัน' : '') || (!okUrl(to.url) ? BADURL : '') || (!to.token ? 'ใส่รหัสของทีม' : '') || (!$('#okh').checked ? 'ต้องได้รับอนุญาตจาก รพ. ก่อนใช้กับคนไข้จริง' : '');
+  if (bad) return e.textContent = bad;
+  b.disabled = true; e.textContent = 'กำลังทดสอบชีต…';
+  try {
+    await testSheet(to); await VAULT.create(p);
+    VAULT.on = true; VAULT.locked = false; VAULT.put('set', { ...DEF, ...to, baseline: S.set.baseline, job: S.set.job }); await VAULT.chain;
+    if (S.fail) { VAULT.wipe(); VAULT.on = false; throw new Error('บันทึกในเครื่องไม่ได้ ปิดโหมดส่วนตัวแล้วลองใหม่'); }
+    raw.set('mode', 'real'); await navigator.storage?.persist?.().catch(() => { }); location.reload();
+  } catch (x) { b.disabled = false; e.textContent = `ยังเปิดไม่ได้: ${why(x)}`; }
+}
 async function saveUrl() {
   const u = $('#url').value.trim(), t = $('#tok').value.trim(), e = $('#ue'), fail = m => { e.hidden = false; e.textContent = m; };
-  if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1):\d+\/\S*$/.test(u)) return fail('ลิงก์ต้องขึ้นต้นด้วย https://script.google.com/macros/s/ และลงท้ายด้วย /exec');
-  const old = { url: S.set.url, token: S.set.token }; S.set.url = u; S.set.token = t; rows = null; LS.del('cache');
-  if (u) { fail('กำลังทดสอบ…'); try { await api({ action: 'ping' }); } catch (x) { Object.assign(S.set, old); return fail(`เชื่อมต่อไม่สำเร็จ: ${why(x)}`); } }
-  if (u !== old.url) for (const c of S.cases) { c.synced = 0; saveCase(c); } // ปลายทางใหม่ยังไม่มีเคสใดเลย
-  saveSet(); render(); toast(u ? 'เชื่อมต่อ Google Sheets แล้ว' : 'ใช้คลาวด์จำลอง'); sync();
+  if (!okUrl(u)) return fail(BADURL); if (!t) return fail('ใส่รหัสของทีม');
+  let n; fail('กำลังทดสอบ…'); try { n = await testSheet({ url: u, token: t }); } catch (x) { return fail(`เชื่อมต่อไม่สำเร็จ: ${why(x)} ยังใช้ค่าเดิมอยู่`); }
+  if (VAULT.locked) return;
+  if (u !== S.set.url) for (const c of S.cases) { c.synced = 0; saveCase(c); } // ปลายทางใหม่ยังไม่มีเคสใดเลย
+  S.set.url = u; S.set.token = t; rows = null; LS.del('cache'); saveSet(); if (view.p === 'set') render(); toast(`ชีตใช้ได้ มีเคสทดสอบ ${n} เคส`); sync();
 }
-function onSync() { const e = $('#sync'); if (e) e.outerHTML = syncBar(); if (view.p === 'home' && $('#list')) $('#list').innerHTML = listHTML(); if (view.p === 'case' && !S.busy && $('.bot')) $('.bot').outerHTML = bottom(cur()); if (S.fail) toast('บันทึกในเครื่องไม่ได้ พื้นที่เต็มหรือเปิดโหมดส่วนตัวอยู่'); }
+
+// ---------- รหัสล็อก ----------
+let lastAct = Date.now(), opening = false;
+const IDLE = 5 * 6e4;
+function lockView(msg = '') {
+  $('#nav').innerHTML = ''; $('#top').innerHTML = '<div class="proto live">โหมดใช้จริง</div><div class="wrap row"><div><h1>บันทึก EMS บ้านแท่น</h1></div></div>';
+  const left = +raw.get('left') || 0;
+  $('#main').innerHTML = `<div class="wrap gap lock">${pinBox('pin', 'ใส่รหัสล็อก')}<p class="err" id="pe" role="alert">${esc(msg)}</p>${left ? `<p class="mut">มี ${left} เคสในเครื่องนี้ที่ยังไม่อยู่ในชีต</p>` : ''}<button class="btn" data-act="forgot">ลืมรหัสล็อก</button></div>`;
+  $('#pin').focus({ preventScroll: true });
+}
+async function tryPin(p) {
+  if (opening) return; const w = VAULT.wait(); if (w) return lockView(`ใส่ผิดหลายครั้ง รอ ${w} วินาทีแล้วลองใหม่`);
+  opening = true; $('#pin').disabled = true; $('#pe').textContent = 'กำลังเปิด…';
+  const ok = await VAULT.unlock(p).catch(() => false); opening = false;
+  if (!ok) { const n = VAULT.miss(), t = VAULT.wait(); return lockView(t ? `รหัสไม่ถูกต้อง รอ ${t} วินาทีแล้วลองใหม่` : `รหัสไม่ถูกต้อง เหลืออีก ${5 - n} ครั้งก่อนต้องรอ`); }
+  peers?.postMessage('open'); lastAct = Date.now(); loadAll(); countLeft(); render(); scrollTo(0, 0); if (view.p === 'stat') loadRows(); sync();
+}
+async function lockNow() {
+  if (!VAULT.on || VAULT.locked) return; if ($('#sheet').open) closeSheet();
+  const done = VAULT.lock(); lockView(); await done; if (VAULT.locked) { S.cases = []; S.pii = {}; S.set = { ...DEF }; rows = null; q = ''; $('#toast').innerHTML = ''; }
+}
+// เปิดพร้อมกันหลายหน้าต่างไม่ได้ในโหมดใช้จริง หน้าต่างที่เพิ่งปลดล็อกจะทำให้หน้าต่างอื่นล็อก ข้อมูลจึงไม่เขียนทับกัน
+const peers = typeof BroadcastChannel === 'function' ? new BroadcastChannel('emsr') : null; if (peers) peers.onmessage = () => lockNow();
+const idle = () => { if (VAULT.on && !VAULT.locked && Date.now() - lastAct > IDLE) lockNow(); };
+for (const t of ['pointerdown', 'keydown', 'input']) document.addEventListener(t, () => { idle(); lastAct = Date.now(); }, true);
+setInterval(idle, 15000);
+function newPin() {
+  sheet('เปลี่ยนรหัสล็อก', `${pinBox('o', 'รหัสล็อกเดิม')}${pinBox('p1', 'รหัสล็อกใหม่ 6 หลัก')}${pinBox('p2', 'ใส่รหัสใหม่อีกครั้ง')}<p class="err" id="de" role="alert"></p><button class="btn main w" id="yes">เปลี่ยนรหัส</button>`);
+  $('#sheet').onclick = $('#sheet').onkeydown = null;
+  $('#yes').onclick = async () => {
+    const p = $('#p1').value, m = weakPin(p) || (p !== $('#p2').value ? 'รหัสใหม่สองช่องไม่ตรงกัน' : ''); if (m) return $('#de').textContent = m;
+    if (VAULT.wait()) return $('#de').textContent = `รอ ${VAULT.wait()} วินาทีแล้วลองใหม่`;
+    $('#yes').disabled = true; if (await VAULT.change($('#o').value, p)) { raw.del('try'); closeSheet(); toast('เปลี่ยนรหัสล็อกแล้ว'); } else { VAULT.miss(); $('#yes').disabled = false; $('#de').textContent = 'รหัสเดิมไม่ถูกต้อง'; }
+  };
+}
+const wipeReal = () => { const n = VAULT.locked ? +raw.get('left') || 0 : unsent().length, m = VAULT.locked ? '' : named().filter(c => !c.pdf).length;
+  ask('ล้างข้อมูลใช้จริงในเครื่องนี้?', `${n ? `<b>มี ${n} เคสที่ยังไม่อยู่ในชีต และจะหายถาวร</b> ` : ''}${m ? `มี ${m} เคสที่ยังไม่ได้บันทึก PDF ` : ''}เคส ชื่อ HN รหัสล็อก และลิงก์ชีตในเครื่องนี้จะถูกลบ กู้คืนไม่ได้ ข้อมูลที่ส่งเข้าชีตแล้วยังอยู่`, 'ล้างทั้งหมด', () => { VAULT.locked = true; VAULT.chain.then(() => { VAULT.wipe(); location.reload(); }); }, 1); };
+function onSync() { if (VAULT.locked) return; const e = $('#sync'); if (e) e.outerHTML = syncBar(); if (view.p === 'home' && $('#list')) $('#list').innerHTML = listHTML(); if (view.p === 'case' && !S.busy && $('.bot')) $('.bot').outerHTML = bottom(cur()); if (S.fail) toast('บันทึกในเครื่องไม่ได้ พื้นที่เต็มหรือเปิดโหมดส่วนตัวอยู่'); }
 
 // ---------- เหตุการณ์ ----------
 const ACT = {
   new() { const c = addCase(); c.v.t_alert = localISO(new Date()); saveCase(c); go({ p: 'case', id: c.id, m: 'pt' }); toast(`รับแจ้ง ${hm(c.v.t_alert)} น. แตะที่เวลาเพื่อแก้ได้`); },
-  sync, close: closeSheet, pdf: pdfSheet, miss: missSheet, send, xlsx, drug: drugSheet, saveurl: saveUrl,
-  wipe() { ask('ลบชื่อและ HN?', 'ถ้ายังไม่ได้ส่งออก PDF ให้ทำก่อน เพราะชื่อและ HN ไม่มีสำรองบนคลาวด์', 'ลบชื่อและ HN', () => { const p = S.pii[view.id]; delete p.name; delete p.hn; savePii(); render(); toast('ลบชื่อและ HN แล้ว'); }, 1); },
-  wipeall() { ask('ลบชื่อและ HN ของทุกเคส?', 'กู้คืนไม่ได้ และไม่มีสำรองบนคลาวด์', 'ลบทุกเคส', () => { for (const k in S.pii) { delete S.pii[k].name; delete S.pii[k].hn; } savePii(); toast('ลบชื่อและ HN แล้ว'); }, 1); },
+  sync, close: closeSheet, pdf: pdfSheet, miss: missSheet, send, xlsx, drug: drugSheet, saveurl: saveUrl, finish, lock: lockNow, newpin: newPin, forgot: wipeReal, wipereal: wipeReal,
+  toreal() { raw.set('mode', 'real'); location.reload(); }, async todemo() { await lockNow(); raw.set('mode', 'demo'); location.reload(); },
+  wipe() { ask('ลบชื่อและ HN?', 'ถ้ายังไม่ได้ส่งออก PDF ให้ทำก่อน เพราะชื่อและ HN ไม่มีสำรองบนคลาวด์', 'ลบชื่อและ HN', () => dropName(view.id), 1); },
+  wipeall() { const n = named().filter(c => !c.pdf).length; ask('ลบชื่อและ HN ของทุกเคส?', `${n ? `<b>มี ${n} เคสที่ส่งแล้วแต่ยังไม่ได้บันทึก PDF</b> ` : ''}กู้คืนไม่ได้ และไม่มีสำรองบนคลาวด์`, 'ลบทุกเคส', () => { for (const k in S.pii) dropPii(k); savePii(); render(); toast('ลบชื่อและ HN แล้ว'); }, 1); },
   del() { const c = cur(), ok = c.sent && c.synced === c.rev; ask('ลบเคสออกจากเครื่องนี้?', ok ? 'ข้อมูลที่ส่งขึ้นคลาวด์แล้วยังอยู่ แต่ชื่อและ HN จะหายถาวร' : 'ข้อมูลล่าสุดของเคสนี้ยังไม่ได้ส่งขึ้นคลาวด์ ลบแล้วกู้คืนไม่ได้', 'ลบเคส', () => { delCase(c.id); go({ p: 'home' }); toast('ลบเคสแล้ว'); }, 1); },
   reset() { ask('ล้างทุกอย่างในเครื่องนี้?', 'เคส ชื่อ HN และการตั้งค่าทั้งหมดจะหายถาวร แล้วเริ่มใหม่ด้วยข้อมูลสมมติ', 'ล้างทั้งหมด', () => { LS.keys().forEach(LS.del); loadAll(); seedDemo(); rows = null; go({ p: 'home' }); }, 1); },
 };
@@ -272,6 +348,8 @@ $('#sheet').addEventListener('close', () => { if (!$('#sheet').open) tidy(); });
 $('#sheet').addEventListener('mousedown', e => { if (e.target.id === 'sheet' && e.clientY < $('#sheet').getBoundingClientRect().top) closeSheet(); });
 document.addEventListener('input', e => {
   const t = e.target, k = t.dataset.in;
+  if (t.classList.contains('pin')) { t.value = t.value.replace(/\D/g, ''); if (t.id === 'pin' && t.value.length === 6) tryPin(t.value); return; }
+  if (VAULT.locked) return;
   if (t.id === 'q') { q = t.value; $('#list').innerHTML = listHTML(); return; }
   if (t.id === 'base') { const x = t.value.trim(); if (x === '' || (+x >= 0 && +x <= 100)) { S.set.baseline = x; saveSet(); } return; }
   if (t.id === 'off') { S.set.offline = t.checked; saveSet(); onSync(); if (!t.checked) sync(); return; }
@@ -282,9 +360,9 @@ document.addEventListener('input', e => {
   if (F[k].q) for (const b of t.closest('.f').querySelectorAll('[data-q]')) b.setAttribute('aria-pressed', toks(x).includes(b.dataset.x));
 });
 addEventListener('online', () => { onSync(); sync(); }); addEventListener('offline', onSync);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; idle(); sync(); });
 setInterval(sync, 60000);
-loadAll(); if (!LS.get('seeded', 0)) seedDemo();
+if (!VAULT.on) { loadAll(); if (!LS.get('seeded', 0)) seedDemo(); }
 const hot = window.claude?.hot; // หน้าใหม่บน claude.ai จะโหลดซ้ำ ให้กลับมาหน้าจอเดิม
 const boot = d => { if (d?.view) { view = d.view; q = d.q || ''; dash = d.dash || dash; } render(); if (view.p === 'stat') loadRows(); sync(); };
 hot?.snapshot?.(() => ({ view, q, dash }));

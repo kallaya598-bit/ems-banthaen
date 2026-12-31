@@ -2,8 +2,9 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
 <title>บันทึก EMS บ้านแท่น</title>
-<meta name="claude:search" content="ต้นแบบเว็บแอปบันทึกการออกรับผู้ป่วยฉุกเฉินบนมือถือ พยาบาลกรอกสี่ขั้นตามกระดาษ คือข้อมูลผู้ป่วย การประเมินและดูแลแบบ ABCDE การประเมินซ้ำ และการส่งต่อ แตะบันทึกเวลาและสัญญาณชีพได้ มีคะแนนความครบถ้วน สถิติย้อนหลัง และส่งออก PDF กับ Excel ใช้ข้อมูลสมมติ พื้นขาวแถบเหลืองสะท้อนแสง">
+<meta name="claude:search" content="เว็บแอปบันทึกการออกรับผู้ป่วยฉุกเฉินบนมือถือ พยาบาลกรอกสี่ขั้นตามกระดาษ คือข้อมูลผู้ป่วย การประเมินและดูแลแบบ ABCDE การประเมินซ้ำ และการส่งต่อ แตะบันทึกเวลาและสัญญาณชีพได้ มีคะแนนความครบถ้วน สถิติย้อนหลัง และส่งออก PDF กับ Excel มีโหมดฝึกที่ใช้ข้อมูลสมมติ พื้นขาวแถบเหลืองสะท้อนแสง">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#E4F222">
@@ -21,6 +22,7 @@
 <dialog id="sheet"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="js/schema.js"></script>
+<script src="js/vault.js"></script>
 <script src="js/store.js"></script>
 <script src="js/files.js"></script>
 <script src="js/demo.js"></script>
