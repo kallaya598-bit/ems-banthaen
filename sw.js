@@ -1,0 +1,5 @@
+// เก็บไฟล์แอปไว้ในเครื่องให้เปิดได้แม้ไม่มีเน็ต เปลี่ยนเลขรุ่นทุกครั้งที่แก้ไฟล์
+const V = 'ems-v3', FILES = ['./', 'index.html', 'app.css', 'js/schema.js', 'js/store.js', 'js/files.js', 'js/demo.js', 'js/app.js', 'assets/form.png', 'assets/Sarabun-Regular.woff', 'assets/Sarabun-Bold.woff', 'assets/icon-180.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest'];
+self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('ems-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => { if (e.request.method === 'GET' && new URL(e.request.url).origin === location.origin) e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r || fetch(e.request))); });
